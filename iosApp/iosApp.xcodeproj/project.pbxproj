@@ -12,6 +12,7 @@
 		2152FB042600AC8F00CF470E /* iOSApp.swift in Sources */ = {isa = PBXBuildFile; fileRef = 2152FB032600AC8F00CF470E /* iOSApp.swift */; };
 		2993733E1990AF14B72B9B57 /* Pods_iosApp.framework in Frameworks */ = {isa = PBXBuildFile; fileRef = 119D754F09D7D9BFBD4BC293 /* Pods_iosApp.framework */; };
 		29EAE88832D73ADFFE27B9C8 /* IOSWeatherViewModel.swift in Sources */ = {isa = PBXBuildFile; fileRef = 29EAEF354A517DA5D28AFF32 /* IOSWeatherViewModel.swift */; };
+		4F3D1E942CCF41E38B9C0F57 /* LocationProvider.swift in Sources */ = {isa = PBXBuildFile; fileRef = 4F3D1E932CCF41E38B9C0F57 /* LocationProvider.swift */; };
 		7555FF83242A565900829871 /* ContentView.swift in Sources */ = {isa = PBXBuildFile; fileRef = 7555FF82242A565900829871 /* ContentView.swift */; };
 /* End PBXBuildFile section */
 
@@ -21,6 +22,7 @@
 		119D754F09D7D9BFBD4BC293 /* Pods_iosApp.framework */ = {isa = PBXFileReference; explicitFileType = wrapper.framework; includeInIndex = 0; path = Pods_iosApp.framework; sourceTree = BUILT_PRODUCTS_DIR; };
 		2152FB032600AC8F00CF470E /* iOSApp.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = iOSApp.swift; sourceTree = "<group>"; };
 		29EAEF354A517DA5D28AFF32 /* IOSWeatherViewModel.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = IOSWeatherViewModel.swift; path = weather/presentation/IOSWeatherViewModel.swift; sourceTree = "<group>"; };
+		4F3D1E932CCF41E38B9C0F57 /* LocationProvider.swift */ = {isa = PBXFileReference; fileEncoding = 4; lastKnownFileType = sourcecode.swift; name = LocationProvider.swift; path = weather/presentation/LocationProvider.swift; sourceTree = "<group>"; };
 		7555FF7B242A565900829871 /* iosApp.app */ = {isa = PBXFileReference; explicitFileType = wrapper.application; includeInIndex = 0; path = iosApp.app; sourceTree = BUILT_PRODUCTS_DIR; };
 		7555FF82242A565900829871 /* ContentView.swift */ = {isa = PBXFileReference; lastKnownFileType = sourcecode.swift; path = ContentView.swift; sourceTree = "<group>"; };
 		7555FF8C242A565B00829871 /* Info.plist */ = {isa = PBXFileReference; lastKnownFileType = text.plist.xml; path = Info.plist; sourceTree = "<group>"; };
@@ -85,6 +87,7 @@
 				2152FB032600AC8F00CF470E /* iOSApp.swift */,
 				058557D7273AAEEB004C7B11 /* Preview Content */,
 				29EAEF354A517DA5D28AFF32 /* IOSWeatherViewModel.swift */,
+				4F3D1E932CCF41E38B9C0F57 /* LocationProvider.swift */,
 			);
 			path = iosApp;
 			sourceTree = "<group>";
@@ -196,6 +199,7 @@
 				2152FB042600AC8F00CF470E /* iOSApp.swift in Sources */,
 				7555FF83242A565900829871 /* ContentView.swift in Sources */,
 				29EAE88832D73ADFFE27B9C8 /* IOSWeatherViewModel.swift in Sources */,
+				4F3D1E942CCF41E38B9C0F57 /* LocationProvider.swift in Sources */,
 			);
 			runOnlyForDeploymentPostprocessing = 0;
 		};
