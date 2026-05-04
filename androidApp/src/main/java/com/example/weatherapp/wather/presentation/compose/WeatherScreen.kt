@@ -4,58 +4,95 @@ import android.Manifest
 import android.annotation.SuppressLint
 import android.content.Context
 import android.content.pm.PackageManager
+import android.location.Geocoder
 import android.location.Location
 import android.location.LocationListener
 import android.location.LocationManager
+import android.os.Build
 import android.os.Bundle
 import android.os.Looper
 import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.contract.ActivityResultContracts
+import androidx.compose.foundation.background
+import androidx.compose.foundation.layout.FlowRow
 import androidx.compose.foundation.layout.Arrangement
 import androidx.compose.foundation.layout.Box
 import androidx.compose.foundation.layout.Column
+import androidx.compose.foundation.layout.Row
+import androidx.compose.foundation.layout.Spacer
 import androidx.compose.foundation.layout.fillMaxSize
+import androidx.compose.foundation.layout.fillMaxWidth
 import androidx.compose.foundation.layout.padding
+import androidx.compose.foundation.layout.size
+import androidx.compose.foundation.layout.statusBarsPadding
+import androidx.compose.foundation.layout.width
+import androidx.compose.foundation.rememberScrollState
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.foundation.verticalScroll
+import androidx.compose.material3.Card
+import androidx.compose.material3.CardDefaults
 import androidx.compose.material3.CircularProgressIndicator
+import androidx.compose.material3.ExperimentalMaterial3Api
+import androidx.compose.material3.HorizontalDivider
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.material3.Surface
 import androidx.compose.material3.Text
+import androidx.compose.material3.pulltorefresh.PullToRefreshBox
 import androidx.compose.runtime.Composable
 import androidx.compose.runtime.LaunchedEffect
 import androidx.compose.runtime.collectAsState
 import androidx.compose.runtime.getValue
 import androidx.compose.runtime.mutableStateOf
 import androidx.compose.runtime.remember
+import androidx.compose.runtime.rememberCoroutineScope
 import androidx.compose.runtime.setValue
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Brush
+import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.tooling.preview.Preview
 import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.weatherapp.base.ResponseState
 import com.example.weatherapp.wather.presentation.AndroidWeatherViewModel
 import com.example.weatherapp.weather.domain.model.WeatherViewState
+import java.util.Locale
+import kotlin.coroutines.resume
+import kotlinx.coroutines.launch
 import org.koin.androidx.compose.koinViewModel
 
+@OptIn(ExperimentalMaterial3Api::class)
 @Composable
 fun WeatherScreen(
     viewModel: AndroidWeatherViewModel = koinViewModel()
 ) {
     val context = LocalContext.current
+    val scope = rememberCoroutineScope()
     val state by viewModel.weatherStateFlow.collectAsState()
     var locationError by remember { mutableStateOf<String?>(null) }
+    var deviceLocationName by remember { mutableStateOf<String?>(null) }
+    var isRefreshing by remember { mutableStateOf(false) }
 
-    fun loadWeatherForCurrentLocation() {
+    fun loadWeatherForCurrentLocation(fromRefresh: Boolean = false) {
+        if (fromRefresh) {
+            isRefreshing = true
+        }
         locationError = null
         context.getCurrentLocation(
             onLocation = { location ->
+                scope.launch {
+                    deviceLocationName = context.getPlaceName(location)
+                }
                 viewModel.getWeather(
                     lat = location.latitude,
                     lon = location.longitude
                 )
             },
             onError = { message ->
+                isRefreshing = false
                 locationError = message
             }
         )
@@ -71,6 +108,7 @@ fun WeatherScreen(
         if (hasLocationPermission) {
             loadWeatherForCurrentLocation()
         } else {
+            isRefreshing = false
             locationError = "Location permission is required to show weather for your area."
         }
     }
@@ -88,19 +126,45 @@ fun WeatherScreen(
         }
     }
 
+    LaunchedEffect(state) {
+        if (state !is ResponseState.Loading) {
+            isRefreshing = false
+        }
+    }
+
     Surface(
         modifier = Modifier.fillMaxSize(),
         color = MaterialTheme.colorScheme.background
     ) {
-        if (locationError != null) {
-            ErrorView(locationError ?: "Unable to get current location.")
-        } else {
-            when (state) {
-                is ResponseState.Loading -> LoadingView()
-                is ResponseState.Success -> WeatherContent((state as ResponseState.Success).data)
-                is ResponseState.Error -> ErrorView(
-                    (state as ResponseState.Error).message ?: "Unknown error"
-                )
+        PullToRefreshBox(
+            isRefreshing = isRefreshing,
+            onRefresh = {
+                if (context.hasLocationPermission()) {
+                    loadWeatherForCurrentLocation(fromRefresh = true)
+                } else {
+                    isRefreshing = true
+                    locationPermissionLauncher.launch(
+                        arrayOf(
+                            Manifest.permission.ACCESS_FINE_LOCATION,
+                            Manifest.permission.ACCESS_COARSE_LOCATION
+                        )
+                    )
+                }
+            }
+        ) {
+            if (locationError != null) {
+                ErrorView(locationError ?: "Unable to get current location.")
+            } else {
+                when (state) {
+                    is ResponseState.Loading -> LoadingView()
+                    is ResponseState.Success -> WeatherContent(
+                        viewState = (state as ResponseState.Success).data,
+                        deviceLocationName = deviceLocationName
+                    )
+                    is ResponseState.Error -> ErrorView(
+                        (state as ResponseState.Error).message ?: "Unknown error"
+                    )
+                }
             }
         }
     }
@@ -109,10 +173,12 @@ fun WeatherScreen(
 @Composable
 fun LoadingView() {
     Box(
-        modifier = Modifier.fillMaxSize(),
+        modifier = Modifier
+            .fillMaxSize()
+            .weatherBackground(isDay = true),
         contentAlignment = Alignment.Center
     ) {
-        CircularProgressIndicator()
+        CircularProgressIndicator(color = Color.White)
     }
 }
 
@@ -121,27 +187,268 @@ fun ErrorView(message: String) {
     Box(
         modifier = Modifier
             .fillMaxSize()
+            .weatherBackground(isDay = false)
             .padding(16.dp),
         contentAlignment = Alignment.Center
     ) {
-        Text(text = "Error: $message", color = MaterialTheme.colorScheme.error)
+        Card(
+            colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.92f)),
+            shape = RoundedCornerShape(8.dp)
+        ) {
+            Text(
+                modifier = Modifier.padding(20.dp),
+                text = message,
+                color = Color(0xFF9A3412),
+                style = MaterialTheme.typography.bodyLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+        }
     }
 }
 
 @Composable
-fun WeatherContent(viewState: WeatherViewState) {
+fun WeatherContent(
+    viewState: WeatherViewState,
+    deviceLocationName: String? = null
+) {
     Column(
         modifier = Modifier
             .fillMaxSize()
-            .padding(24.dp),
-        verticalArrangement = Arrangement.spacedBy(16.dp)
+            .weatherBackground(viewState.isDay)
+            .statusBarsPadding()
+            .verticalScroll(rememberScrollState())
+            .padding(20.dp),
+        verticalArrangement = Arrangement.spacedBy(14.dp)
     ) {
-        Text("Weather Info", style = MaterialTheme.typography.headlineSmall)
+        Text(
+            text = "Current weather",
+            color = Color.White.copy(alpha = 0.88f),
+            style = MaterialTheme.typography.titleMedium,
+            fontWeight = FontWeight.SemiBold
+        )
 
-        Text("Location: ${viewState.location}")
-        Text("Temperature: ${viewState.temperature} ${viewState.temperatureUnit}")
-        Text("Wind Speed: ${viewState.windSpeed} ${viewState.windSpeedUnit}")
+        Text(
+            text = deviceLocationName ?: "Finding your area",
+            color = Color.White,
+            style = MaterialTheme.typography.headlineSmall,
+            fontWeight = FontWeight.Bold
+        )
+
+        Card(
+            modifier = Modifier.fillMaxWidth(),
+            shape = RoundedCornerShape(8.dp),
+            colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.94f)),
+            elevation = CardDefaults.cardElevation(defaultElevation = 2.dp)
+        ) {
+            Column(
+                modifier = Modifier.padding(22.dp),
+                verticalArrangement = Arrangement.spacedBy(18.dp)
+            ) {
+                Row(verticalAlignment = Alignment.CenterVertically) {
+                    Text(
+                        modifier = Modifier.size(68.dp),
+                        text = viewState.conditionSymbol,
+                        fontSize = 48.sp
+                    )
+                    Spacer(Modifier.width(12.dp))
+                    Column {
+                        Text(
+                            text = viewState.conditionTitle,
+                            color = Color(0xFF172033),
+                            style = MaterialTheme.typography.headlineSmall,
+                            fontWeight = FontWeight.Bold
+                        )
+                        Text(
+                            text = viewState.conditionDescription,
+                            color = Color(0xFF506070),
+                            style = MaterialTheme.typography.bodyMedium
+                        )
+                    }
+                }
+
+                FlowRow(
+                    horizontalArrangement = Arrangement.spacedBy(8.dp),
+                    verticalArrangement = Arrangement.spacedBy(8.dp)
+                ) {
+                    WeatherPill(viewState.updateSummaryLabel)
+                    WeatherPill(viewState.sampleIntervalLabel)
+                }
+
+                Row(verticalAlignment = Alignment.Bottom) {
+                    Text(
+                        text = viewState.temperature,
+                        color = Color(0xFF111827),
+                        fontSize = 72.sp,
+                        lineHeight = 72.sp,
+                        fontWeight = FontWeight.Bold
+                    )
+                    Text(
+                        modifier = Modifier.padding(bottom = 10.dp),
+                        text = viewState.temperatureUnit,
+                        color = Color(0xFF314256),
+                        fontSize = 24.sp,
+                        fontWeight = FontWeight.SemiBold
+                    )
+                }
+            }
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            MetricCard(
+                modifier = Modifier.weight(1f),
+                label = "Wind",
+                value = "${viewState.windSpeed} ${viewState.windSpeedUnit}",
+                footer = "${viewState.windDirectionLabel} · ${viewState.windDirection}${viewState.windDirectionUnit}"
+            )
+            MetricCard(
+                modifier = Modifier.weight(1f),
+                label = "Light",
+                value = viewState.dayPeriodLabel,
+                footer = "Code ${viewState.weatherCode}"
+            )
+        }
+
+        Row(
+            modifier = Modifier.fillMaxWidth(),
+            horizontalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            MetricCard(
+                modifier = Modifier.weight(1f),
+                label = "Elevation",
+                value = "${viewState.elevation} ${viewState.elevationUnit}",
+                footer = "Above sea level"
+            )
+            MetricCard(
+                modifier = Modifier.weight(1f),
+                label = "Condition",
+                value = viewState.conditionTitle,
+                footer = viewState.dayPeriodLabel
+            )
+        }
     }
+}
+
+@Composable
+private fun WeatherPill(text: String) {
+    Box(
+        modifier = Modifier
+            .background(
+                color = Color(0xFFEFF6F8),
+                shape = RoundedCornerShape(8.dp)
+            )
+            .padding(horizontal = 12.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = text,
+            color = Color(0xFF244554),
+            style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun WeatherDetailRow(label: String, value: String) {
+    Row(
+        modifier = Modifier.fillMaxWidth(),
+        horizontalArrangement = Arrangement.SpaceBetween,
+        verticalAlignment = Alignment.CenterVertically
+    ) {
+        Text(
+            text = label,
+            color = Color(0xFF64748B),
+            style = MaterialTheme.typography.bodyMedium
+        )
+        Text(
+            text = value,
+            color = Color(0xFF1F2937),
+            style = MaterialTheme.typography.bodyMedium,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun MetricCard(
+    modifier: Modifier = Modifier,
+    label: String,
+    value: String,
+    footer: String
+) {
+    Card(
+        modifier = modifier,
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = Color.White.copy(alpha = 0.9f))
+    ) {
+        Column(
+            modifier = Modifier.padding(16.dp),
+            verticalArrangement = Arrangement.spacedBy(8.dp)
+        ) {
+            Text(
+                text = label,
+                color = Color(0xFF64748B),
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.SemiBold
+            )
+            Text(
+                text = value,
+                color = Color(0xFF172033),
+                style = MaterialTheme.typography.titleMedium,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = footer,
+                color = Color(0xFF506070),
+                style = MaterialTheme.typography.bodySmall
+            )
+        }
+    }
+}
+
+private suspend fun Context.getPlaceName(location: Location): String? {
+    val geocoder = Geocoder(this, Locale.getDefault())
+
+    return runCatching {
+        if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
+            kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
+                geocoder.getFromLocation(
+                    location.latitude,
+                    location.longitude,
+                    1
+                ) { addresses ->
+                    continuation.resume(addresses.firstOrNull()?.toDisplayName())
+                }
+            }
+        } else {
+            @Suppress("DEPRECATION")
+            geocoder.getFromLocation(location.latitude, location.longitude, 1)
+                ?.firstOrNull()
+                ?.toDisplayName()
+        }
+    }.getOrNull()
+}
+
+private fun android.location.Address.toDisplayName(): String? =
+    listOfNotNull(
+        subLocality,
+        locality,
+        adminArea,
+        countryName
+    )
+        .distinct()
+        .joinToString(", ")
+        .ifBlank { null }
+
+private fun Modifier.weatherBackground(isDay: Boolean): Modifier {
+    val colors = if (isDay) {
+        listOf(Color(0xFF2B8C9F), Color(0xFFF2B84B), Color(0xFFF7F4EA))
+    } else {
+        listOf(Color(0xFF1F2544), Color(0xFF5B3D73), Color(0xFF0F172A))
+    }
+    return background(Brush.verticalGradient(colors))
 }
 
 private fun Context.hasLocationPermission(): Boolean =
@@ -226,17 +533,32 @@ fun WeatherScreenPreview() {
             windSpeedUnit = "km/h",
             windDirection = "180",
             windDirectionUnit = "°",
+            windDirectionLabel = "S",
             weatherCode = "2",
+            observationTimeLabel = "14:00 · 2025-06-12",
+            updateSummaryLabel = "Updated 14:00",
+            sampleIntervalLabel = "15-min weather sample",
             isDay = true,
+            dayPeriodLabel = "Day",
             time = "2025-06-12T14:00",
             conditionCode = 0,
-            location = ""
+            conditionTitle = "Partly cloudy",
+            conditionDescription = "A mix of sun and cloud cover",
+            conditionSymbol = "⛅",
+            location = "Asia/Kolkata IST",
+            coordinatesLabel = "12.97°N, 77.59°E",
+            elevation = "920",
+            elevationUnit = "m",
+            timezone = "Asia/Kolkata"
         )
     )
 
     MaterialTheme {
         Surface {
-            WeatherContent(dummyState.data)
+            WeatherContent(
+                viewState = dummyState.data,
+                deviceLocationName = "Indiranagar, Bengaluru, India"
+            )
         }
     }
 }

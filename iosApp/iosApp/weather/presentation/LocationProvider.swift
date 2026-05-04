@@ -4,10 +4,12 @@ import Foundation
 
 final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var errorMessage: String?
+    @Published var placeName: String?
 
     var onLocation: ((CLLocationCoordinate2D) -> Void)?
 
     private let locationManager = CLLocationManager()
+    private let geocoder = CLGeocoder()
 
     override init() {
         super.init()
@@ -17,6 +19,7 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
 
     func requestLocation() {
         errorMessage = nil
+        placeName = nil
 
         switch locationManager.authorizationStatus {
         case .notDetermined:
@@ -44,16 +47,42 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
     }
 
     func locationManager(_ manager: CLLocationManager, didUpdateLocations locations: [CLLocation]) {
-        guard let coordinate = locations.last?.coordinate else {
+        guard let location = locations.last else {
             errorMessage = "Unable to get your current location."
             return
         }
 
         errorMessage = nil
-        onLocation?(coordinate)
+        onLocation?(location.coordinate)
+        updatePlaceName(for: location)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         errorMessage = error.localizedDescription
+    }
+
+    private func updatePlaceName(for location: CLLocation) {
+        geocoder.reverseGeocodeLocation(location) { [weak self] placemarks, _ in
+            guard let placemark = placemarks?.first else {
+                return
+            }
+
+            let parts = [
+                placemark.subLocality,
+                placemark.locality,
+                placemark.administrativeArea,
+                placemark.country
+            ]
+                .compactMap { $0 }
+                .reduce(into: [String]()) { result, part in
+                    if !result.contains(part) {
+                        result.append(part)
+                    }
+                }
+
+            DispatchQueue.main.async {
+                self?.placeName = parts.joined(separator: ", ")
+            }
+        }
     }
 }
