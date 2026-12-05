@@ -2,18 +2,20 @@ package com.example.weatherapp.weather.domain.converter
 
 import com.example.weatherapp.base.ResponseState
 import com.example.weatherapp.base.flow.Converter
-import com.example.weatherapp.weather.data.model.WeatherResponse
+import com.example.weatherapp.weather.data.model.WeatherReport
 import com.example.weatherapp.weather.domain.model.WeatherViewState
 
-class WeatherViewStateConverter : Converter<WeatherResponse, ResponseState<WeatherViewState>> {
+class WeatherViewStateConverter : Converter<WeatherReport, ResponseState<WeatherViewState>> {
 
-    override fun apply(input: WeatherResponse): ResponseState<WeatherViewState> =
+    override fun apply(input: WeatherReport): ResponseState<WeatherViewState> =
         getWeatherViewState(input)
 
-    private fun getWeatherViewState(weatherResponse: WeatherResponse):
-        ResponseState<WeatherViewState> = ResponseState.Success(convert(weatherResponse))
+    private fun getWeatherViewState(weatherReport: WeatherReport):
+        ResponseState<WeatherViewState> = ResponseState.Success(convert(weatherReport))
 
-    private fun convert(response: WeatherResponse): WeatherViewState {
+    private fun convert(report: WeatherReport): WeatherViewState {
+        val response = report.weather
+        val alert = report.imdAlert
         val weather = response.currentWeather
         val units = response.currentWeatherUnits
         val weatherCode = weather?.weatherCode ?: -1
@@ -48,7 +50,15 @@ class WeatherViewStateConverter : Converter<WeatherResponse, ResponseState<Weath
                 longitude.formatCoordinate("E", "W"),
             elevation = response.elevation.formatNumber(),
             elevationUnit = "m",
-            timezone = response.timezone ?: "--"
+            timezone = response.timezone ?: "--",
+            hasOfficialAlert = alert?.isActionable == true,
+            officialAlertTitle = alert?.headline,
+            officialAlertSeverity = alert?.severity,
+            officialAlertSummary = alert?.summary,
+            officialAlertSourceLabel = alert?.sourceLabel,
+            officialAlertColorCode = alert?.severityColorCode,
+            officialAlertDayLabels = alert?.dayLabels ?: emptyList(),
+            officialAlertIssuedAt = alert?.issuedAtLabel
         )
     }
 

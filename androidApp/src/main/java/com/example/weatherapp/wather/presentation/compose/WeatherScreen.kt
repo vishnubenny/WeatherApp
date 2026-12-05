@@ -58,6 +58,7 @@ import androidx.compose.ui.unit.sp
 import androidx.core.content.ContextCompat
 import com.example.weatherapp.base.ResponseState
 import com.example.weatherapp.wather.presentation.AndroidWeatherViewModel
+import com.example.weatherapp.weather.domain.model.LocationContext
 import com.example.weatherapp.weather.domain.model.WeatherViewState
 import java.util.Locale
 import kotlin.coroutines.resume
@@ -84,12 +85,10 @@ fun WeatherScreen(
         context.getCurrentLocation(
             onLocation = { location ->
                 scope.launch {
-                    deviceLocationName = context.getPlaceName(location)
+                    val locationContext = context.resolveLocationContext(location)
+                    deviceLocationName = locationContext.displayName
+                    viewModel.getWeather(locationContext)
                 }
-                viewModel.getWeather(
-                    lat = location.latitude,
-                    lon = location.longitude
-                )
             },
             onError = { message ->
                 isRefreshing = false
@@ -311,6 +310,10 @@ fun WeatherContent(
             )
         }
 
+        if (viewState.hasOfficialAlert) {
+            OfficialAlertCard(viewState)
+        }
+
         Row(
             modifier = Modifier.fillMaxWidth(),
             horizontalArrangement = Arrangement.spacedBy(12.dp)
@@ -332,6 +335,65 @@ fun WeatherContent(
 }
 
 @Composable
+private fun OfficialAlertCard(viewState: WeatherViewState) {
+    val alertColor = when (viewState.officialAlertColorCode) {
+        4 -> Color(0xFFB91C1C)
+        3 -> Color(0xFFC2410C)
+        else -> Color(0xFFB45309)
+    }
+    val surfaceColor = when (viewState.officialAlertColorCode) {
+        4 -> Color(0xFFFEE2E2)
+        3 -> Color(0xFFFFEDD5)
+        else -> Color(0xFFFEF3C7)
+    }
+
+    Card(
+        modifier = Modifier.fillMaxWidth(),
+        shape = RoundedCornerShape(8.dp),
+        colors = CardDefaults.cardColors(containerColor = surfaceColor)
+    ) {
+        Column(
+            modifier = Modifier.padding(18.dp),
+            verticalArrangement = Arrangement.spacedBy(12.dp)
+        ) {
+            Text(
+                text = viewState.officialAlertSeverity ?: "Official warning",
+                color = alertColor,
+                style = MaterialTheme.typography.labelLarge,
+                fontWeight = FontWeight.Bold
+            )
+            Text(
+                text = viewState.officialAlertTitle ?: "Official weather warning",
+                color = Color(0xFF172033),
+                style = MaterialTheme.typography.titleLarge,
+                fontWeight = FontWeight.Bold
+            )
+            viewState.officialAlertSummary?.let { summary ->
+                Text(
+                    text = summary,
+                    color = Color(0xFF4B5563),
+                    style = MaterialTheme.typography.bodyMedium
+                )
+            }
+            FlowRow(
+                horizontalArrangement = Arrangement.spacedBy(8.dp),
+                verticalArrangement = Arrangement.spacedBy(8.dp)
+            ) {
+                viewState.officialAlertDayLabels.forEach { dayLabel ->
+                    AlertDayChip(dayLabel)
+                }
+            }
+            viewState.officialAlertSourceLabel?.let { sourceLabel ->
+                WeatherDetailRow(label = "Source", value = sourceLabel)
+            }
+            viewState.officialAlertIssuedAt?.let { issuedAt ->
+                WeatherDetailRow(label = "Issued", value = issuedAt)
+            }
+        }
+    }
+}
+
+@Composable
 private fun WeatherPill(text: String) {
     Box(
         modifier = Modifier
@@ -345,6 +407,25 @@ private fun WeatherPill(text: String) {
             text = text,
             color = Color(0xFF244554),
             style = MaterialTheme.typography.labelLarge,
+            fontWeight = FontWeight.SemiBold
+        )
+    }
+}
+
+@Composable
+private fun AlertDayChip(text: String) {
+    Box(
+        modifier = Modifier
+            .background(
+                color = Color.White.copy(alpha = 0.72f),
+                shape = RoundedCornerShape(8.dp)
+            )
+            .padding(horizontal = 10.dp, vertical = 8.dp)
+    ) {
+        Text(
+            text = text,
+            color = Color(0xFF7C2D12),
+            style = MaterialTheme.typography.bodySmall,
             fontWeight = FontWeight.SemiBold
         )
     }
@@ -408,10 +489,10 @@ private fun MetricCard(
     }
 }
 
-private suspend fun Context.getPlaceName(location: Location): String? {
+private suspend fun Context.resolveLocationContext(location: Location): LocationContext {
     val geocoder = Geocoder(this, Locale.getDefault())
 
-    return runCatching {
+    val address = runCatching {
         if (Build.VERSION.SDK_INT >= Build.VERSION_CODES.TIRAMISU) {
             kotlinx.coroutines.suspendCancellableCoroutine { continuation ->
                 geocoder.getFromLocation(
@@ -419,16 +500,24 @@ private suspend fun Context.getPlaceName(location: Location): String? {
                     location.longitude,
                     1
                 ) { addresses ->
-                    continuation.resume(addresses.firstOrNull()?.toDisplayName())
+                    continuation.resume(addresses.firstOrNull())
                 }
             }
         } else {
             @Suppress("DEPRECATION")
             geocoder.getFromLocation(location.latitude, location.longitude, 1)
                 ?.firstOrNull()
-                ?.toDisplayName()
         }
     }.getOrNull()
+
+    return LocationContext(
+        latitude = location.latitude,
+        longitude = location.longitude,
+        district = address?.subAdminArea ?: address?.locality,
+        state = address?.adminArea,
+        country = address?.countryName,
+        displayName = address?.toDisplayName()
+    )
 }
 
 private fun android.location.Address.toDisplayName(): String? =
@@ -549,7 +638,15 @@ fun WeatherScreenPreview() {
             coordinatesLabel = "12.97°N, 77.59°E",
             elevation = "920",
             elevationUnit = "m",
-            timezone = "Asia/Kolkata"
+            timezone = "Asia/Kolkata",
+            hasOfficialAlert = true,
+            officialAlertTitle = "Heavy rain",
+            officialAlertSeverity = "Alert",
+            officialAlertSummary = "Heavy rain and thunderstorms may affect the district.",
+            officialAlertSourceLabel = "Official warning from IMD",
+            officialAlertColorCode = 3,
+            officialAlertDayLabels = listOf("Day 1: Heavy rain", "Day 2: Thunderstorms"),
+            officialAlertIssuedAt = "0830 · 2025-06-12"
         )
     )
 

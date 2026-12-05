@@ -5,6 +5,7 @@ import com.example.weatherapp.weather.data.model.WeatherResponse
 import io.ktor.client.HttpClient
 import io.ktor.client.call.body
 import io.ktor.client.request.get
+import io.ktor.client.request.parameter
 
 class WeatherBackendImpl(
     private val client: HttpClient
@@ -14,8 +15,11 @@ class WeatherBackendImpl(
         latitude: Double,
         longitude: Double
     ): WeatherResponse {
-        val url =
-            "https://api.open-meteo.com/v1/forecast?latitude=$latitude&longitude=$longitude&current_weather=true&timezone=auto"
-        return client.get(url).body()
+        return client.get("https://api.open-meteo.com/v1/forecast") {
+            parameter("latitude", latitude)
+            parameter("longitude", longitude)
+            parameter("current_weather", true)
+            parameter("timezone", "auto")
+        }.body()
     }
 }

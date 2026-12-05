@@ -7,6 +7,7 @@ import com.example.weatherapp.base.flow.onError
 import com.example.weatherapp.base.flow.startFlow
 import com.example.weatherapp.weather.data.repository.WeatherRepository
 import com.example.weatherapp.weather.domain.converter.WeatherViewStateConverter
+import com.example.weatherapp.weather.domain.model.LocationContext
 import com.example.weatherapp.weather.domain.model.WeatherViewState
 import kotlinx.coroutines.flow.Flow
 
@@ -15,8 +16,8 @@ class WeatherUseCase(
     private val weatherViewStateConverter: WeatherViewStateConverter
 ) {
 
-    suspend fun getWeather(lat: Double, lon: Double): Flow<ResponseState<WeatherViewState>> =
-        weatherRepository.getWeather(lat, lon)
+    suspend fun getWeather(locationContext: LocationContext): Flow<ResponseState<WeatherViewState>> =
+        weatherRepository.getWeather(locationContext)
             .mapper(weatherViewStateConverter)
             .startFlow(ResponseState.Loading())
             .onError(GenericErrorConverter())

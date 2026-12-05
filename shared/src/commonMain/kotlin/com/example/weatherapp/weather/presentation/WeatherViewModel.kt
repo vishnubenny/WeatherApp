@@ -2,6 +2,7 @@ package com.example.weatherapp.weather.presentation
 
 import com.example.weatherapp.base.ResponseState
 import com.example.weatherapp.base.viewmodel.SharedViewModel
+import com.example.weatherapp.weather.domain.model.LocationContext
 import com.example.weatherapp.weather.domain.model.WeatherViewState
 import com.example.weatherapp.weather.domain.usecase.WeatherUseCase
 import kotlinx.coroutines.CoroutineScope
@@ -19,9 +20,9 @@ class WeatherViewModel(
         MutableStateFlow<ResponseState<WeatherViewState>>(ResponseState.Loading())
     val weatherStateFlow: StateFlow<ResponseState<WeatherViewState>> = weatherState.asStateFlow()
 
-    fun getWeather(lat: Double, lon: Double) {
+    fun getWeather(locationContext: LocationContext) {
         scope().launch {
-            weatherUseCase.getWeather(lat, lon).collect {
+            weatherUseCase.getWeather(locationContext).collect {
                 weatherState.emit(it)
             }
         }

@@ -50,11 +50,8 @@ struct ContentView: View {
             }
         }
         .onAppear {
-            locationProvider.onLocation = { coordinate in
-                viewModel.getWeather(
-                    lat: coordinate.latitude,
-                    lon: coordinate.longitude
-                )
+            locationProvider.onLocationContext = { locationContext in
+                viewModel.getWeather(locationContext: locationContext)
             }
             locationProvider.requestLocation()
         }
@@ -110,6 +107,10 @@ private struct WeatherDashboard: View {
             .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
             .shadow(color: .black.opacity(0.12), radius: 18, x: 0, y: 10)
 
+            if weather.hasOfficialAlert {
+                OfficialAlertCard(weather: weather)
+            }
+
             HStack(spacing: 12) {
                 MetricTile(
                     label: "Wind",
@@ -136,6 +137,60 @@ private struct WeatherDashboard: View {
                 )
             }
         }
+    }
+}
+
+private struct OfficialAlertCard: View {
+    let weather: WeatherViewState
+
+    private var severityColor: Color {
+        switch weather.officialAlertSeverity {
+        case "Warning":
+            return Color(red: 0.73, green: 0.11, blue: 0.11)
+        case "Alert":
+            return Color(red: 0.76, green: 0.26, blue: 0.05)
+        default:
+            return Color(red: 0.71, green: 0.33, blue: 0.04)
+        }
+    }
+
+    private var surfaceColor: Color {
+        switch weather.officialAlertSeverity {
+        case "Warning":
+            return Color(red: 0.996, green: 0.886, blue: 0.886)
+        case "Alert":
+            return Color(red: 1.0, green: 0.929, blue: 0.835)
+        default:
+            return Color(red: 0.996, green: 0.953, blue: 0.78)
+        }
+    }
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 12) {
+            Text(weather.officialAlertSeverity ?? "Official warning")
+                .font(.caption)
+                .fontWeight(.bold)
+                .foregroundColor(severityColor)
+            Text(weather.officialAlertTitle ?? "Official weather warning")
+                .font(.title3)
+                .fontWeight(.bold)
+                .foregroundColor(Color(red: 0.09, green: 0.13, blue: 0.2))
+            if let summary = weather.officialAlertSummary {
+                Text(summary)
+                    .font(.subheadline)
+                    .foregroundColor(Color(red: 0.31, green: 0.38, blue: 0.44))
+            }
+            if let source = weather.officialAlertSourceLabel {
+                WeatherInfoRow(label: "Source", value: source)
+            }
+            if let issued = weather.officialAlertIssuedAt {
+                WeatherInfoRow(label: "Issued", value: issued)
+            }
+        }
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .padding(18)
+        .background(surfaceColor)
+        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
     }
 }
 

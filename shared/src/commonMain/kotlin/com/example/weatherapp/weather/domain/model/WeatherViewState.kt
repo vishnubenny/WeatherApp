@@ -23,5 +23,13 @@ data class WeatherViewState(
     val coordinatesLabel: String,
     val elevation: String,
     val elevationUnit: String,
-    val timezone: String
+    val timezone: String,
+    val hasOfficialAlert: Boolean,
+    val officialAlertTitle: String? = null,
+    val officialAlertSeverity: String? = null,
+    val officialAlertSummary: String? = null,
+    val officialAlertSourceLabel: String? = null,
+    val officialAlertColorCode: Int? = null,
+    val officialAlertDayLabels: List<String> = emptyList(),
+    val officialAlertIssuedAt: String? = null
 )

@@ -28,7 +28,7 @@ class IOSWeatherViewModel: ObservableObject {
         )
     }
     
-    func getWeather(lat: Double, lon: Double) {
-        weatherViewModel.getWeather(lat: lat, lon: lon)
+    func getWeather(locationContext: LocationContext) {
+        weatherViewModel.getWeather(locationContext: locationContext)
     }
 }

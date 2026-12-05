@@ -6,7 +6,7 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
     @Published var errorMessage: String?
     @Published var placeName: String?
 
-    var onLocation: ((CLLocationCoordinate2D) -> Void)?
+    var onLocationContext: ((LocationContext) -> Void)?
 
     private let locationManager = CLLocationManager()
     private let geocoder = CLGeocoder()
@@ -53,17 +53,28 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
         }
 
         errorMessage = nil
-        onLocation?(location.coordinate)
-        updatePlaceName(for: location)
+        updateLocationContext(for: location)
     }
 
     func locationManager(_ manager: CLLocationManager, didFailWithError error: Error) {
         errorMessage = error.localizedDescription
     }
 
-    private func updatePlaceName(for location: CLLocation) {
+    private func updateLocationContext(for location: CLLocation) {
         geocoder.reverseGeocodeLocation(location) { [weak self] placemarks, _ in
+            guard let self else { return }
             guard let placemark = placemarks?.first else {
+                let locationContext = LocationContext(
+                    latitude: location.coordinate.latitude,
+                    longitude: location.coordinate.longitude,
+                    district: nil,
+                    state: nil,
+                    country: nil,
+                    displayName: nil
+                )
+                DispatchQueue.main.async {
+                    self.onLocationContext?(locationContext)
+                }
                 return
             }
 
@@ -80,8 +91,19 @@ final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDeleg
                     }
                 }
 
+            let displayName = parts.joined(separator: ", ")
+            let locationContext = LocationContext(
+                latitude: location.coordinate.latitude,
+                longitude: location.coordinate.longitude,
+                district: placemark.subAdministrativeArea ?? placemark.locality,
+                state: placemark.administrativeArea,
+                country: placemark.country,
+                displayName: displayName
+            )
+
             DispatchQueue.main.async {
-                self?.placeName = parts.joined(separator: ", ")
+                self.placeName = displayName.isEmpty ? nil : displayName
+                self.onLocationContext?(locationContext)
             }
         }
     }
