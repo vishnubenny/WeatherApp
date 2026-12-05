@@ -5,45 +5,26 @@ struct ContentView: View {
     @StateObject var viewModel: IOSWeatherViewModel
     @StateObject private var locationProvider = LocationProvider()
 
+    private var currentWeather: WeatherViewState? {
+        guard let success = viewModel.state as? ResponseStateSuccess<WeatherViewState> else {
+            return nil
+        }
+        return success.data
+    }
+
     var body: some View {
         ZStack {
             WeatherBackground(isDay: currentWeather?.isDay ?? true)
                 .ignoresSafeArea()
 
             ScrollView {
-                VStack(alignment: .leading, spacing: 14) {
-                    Text("Current weather")
-                        .font(.headline)
-                        .fontWeight(.semibold)
-                        .foregroundColor(.white.opacity(0.88))
-                    Text(locationProvider.placeName ?? "Finding your area")
-                        .font(.title2)
-                        .fontWeight(.bold)
-                        .foregroundColor(.white)
-
-                    if let locationError = locationProvider.errorMessage {
-                        MessageCard(message: locationError)
-                    } else {
-                        switch viewModel.state {
-                        case is ResponseStateLoading<WeatherViewState>:
-                            LoadingCard()
-
-                        case let success as ResponseStateSuccess<WeatherViewState>:
-                            if let weather = success.data {
-                                WeatherDashboard(weather: weather)
-                            } else {
-                                MessageCard(message: "No weather data available")
-                            }
-
-                        case let error as ResponseStateError<WeatherViewState>:
-                            MessageCard(message: error.message ?? "Unknown error")
-
-                        default:
-                            LoadingCard()
-                        }
-                    }
+                VStack(alignment: .leading, spacing: 22) {
+                    locationHeader
+                    weatherContent
                 }
-                .padding(20)
+                .padding(.horizontal, 20)
+                .padding(.top, 16)
+                .padding(.bottom, 32)
             }
             .refreshable {
                 locationProvider.requestLocation()
@@ -57,86 +38,182 @@ struct ContentView: View {
         }
     }
 
-    private var currentWeather: WeatherViewState? {
-        guard let success = viewModel.state as? ResponseStateSuccess<WeatherViewState> else {
-            return nil
+    private var locationHeader: some View {
+        HStack(spacing: 12) {
+            Image(systemName: "location.fill")
+                .font(.system(size: 16, weight: .semibold))
+                .foregroundColor(.accentColor)
+                .frame(width: 42, height: 42)
+                .background(.regularMaterial, in: Circle())
+                .accessibilityHidden(true)
+
+            VStack(alignment: .leading, spacing: 3) {
+                Text("Current weather")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                Text(locationProvider.placeName ?? "Finding your area")
+                    .font(.headline)
+                    .fontWeight(.semibold)
+                    .foregroundColor(.primary)
+                    .lineLimit(2)
+                    .minimumScaleFactor(0.85)
+            }
+
+            Spacer(minLength: 8)
+
+            Button {
+                locationProvider.requestLocation()
+            } label: {
+                Image(systemName: "arrow.clockwise")
+                    .font(.system(size: 16, weight: .semibold))
+                    .frame(width: 42, height: 42)
+            }
+            .buttonStyle(.bordered)
+            .clipShape(Circle())
+            .accessibilityLabel("Refresh weather")
         }
-        return success.data
+    }
+
+    @ViewBuilder
+    private var weatherContent: some View {
+        if let locationError = locationProvider.errorMessage {
+            WeatherMessageCard(
+                title: "Location unavailable",
+                message: locationError,
+                symbol: "location.slash.fill",
+                action: locationProvider.requestLocation
+            )
+        } else {
+            switch viewModel.state {
+            case is ResponseStateLoading<WeatherViewState>:
+                WeatherLoadingCard()
+
+            case let success as ResponseStateSuccess<WeatherViewState>:
+                if let weather = success.data {
+                    WeatherDashboard(weather: weather)
+                } else {
+                    WeatherMessageCard(
+                        title: "Weather unavailable",
+                        message: "No weather data is available right now.",
+                        symbol: "cloud.slash.fill",
+                        action: locationProvider.requestLocation
+                    )
+                }
+
+            case let error as ResponseStateError<WeatherViewState>:
+                WeatherMessageCard(
+                    title: "Weather unavailable",
+                    message: error.message ?? "Something went wrong while loading the weather.",
+                    symbol: "exclamationmark cloud.fill",
+                    action: locationProvider.requestLocation
+                )
+
+            default:
+                WeatherLoadingCard()
+            }
+        }
     }
 }
 
 private struct WeatherDashboard: View {
     let weather: WeatherViewState
 
+    private let columns = [
+        GridItem(.flexible(), spacing: 12),
+        GridItem(.flexible(), spacing: 12)
+    ]
+
     var body: some View {
-        VStack(spacing: 14) {
-            VStack(alignment: .leading, spacing: 18) {
-                HStack(alignment: .center, spacing: 12) {
-                    Text(weather.conditionSymbol)
-                        .font(.system(size: 54))
-                        .frame(width: 68, height: 68)
-
-                    VStack(alignment: .leading, spacing: 4) {
-                        Text(weather.conditionTitle)
-                            .font(.title2)
-                            .fontWeight(.bold)
-                            .foregroundColor(Color(red: 0.09, green: 0.13, blue: 0.2))
-                        Text(weather.conditionDescription)
-                            .font(.subheadline)
-                            .foregroundColor(Color(red: 0.31, green: 0.38, blue: 0.44))
-                    }
-                }
-
-                HStack(spacing: 8) {
-                    WeatherPill(text: weather.updateSummaryLabel)
-                    WeatherPill(text: weather.sampleIntervalLabel)
-                }
-
-                HStack(alignment: .firstTextBaseline, spacing: 4) {
-                    Text(weather.temperature)
-                        .font(.system(size: 76, weight: .bold, design: .rounded))
-                        .foregroundColor(Color(red: 0.07, green: 0.09, blue: 0.14))
-                    Text(weather.temperatureUnit)
-                        .font(.title2)
-                        .fontWeight(.semibold)
-                        .foregroundColor(Color(red: 0.19, green: 0.26, blue: 0.34))
-                }
-            }
-            .padding(22)
-            .background(.white.opacity(0.94))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-            .shadow(color: .black.opacity(0.12), radius: 18, x: 0, y: 10)
+        VStack(spacing: 16) {
+            currentConditions
 
             if weather.hasOfficialAlert {
                 OfficialAlertCard(weather: weather)
             }
 
-            HStack(spacing: 12) {
-                MetricTile(
+            LazyVGrid(columns: columns, spacing: 12) {
+                WeatherMetricCard(
                     label: "Wind",
                     value: "\(weather.windSpeed) \(weather.windSpeedUnit)",
-                    footer: "\(weather.windDirectionLabel) · \(weather.windDirection)\(weather.windDirectionUnit)"
+                    detail: "\(weather.windDirectionLabel) · \(weather.windDirection)\(weather.windDirectionUnit)",
+                    symbol: "wind"
                 )
-                MetricTile(
+                WeatherMetricCard(
                     label: "Light",
                     value: weather.dayPeriodLabel,
-                    footer: "Code \(weather.weatherCode)"
+                    detail: "Code \(weather.weatherCode)",
+                    symbol: weather.isDay ? "sun.max.fill" : "moon.stars.fill"
                 )
-            }
-
-            HStack(spacing: 12) {
-                MetricTile(
+                WeatherMetricCard(
                     label: "Elevation",
                     value: "\(weather.elevation) \(weather.elevationUnit)",
-                    footer: "Above sea level"
+                    detail: "Above sea level",
+                    symbol: "mountain.2.fill"
                 )
-                MetricTile(
+                WeatherMetricCard(
                     label: "Condition",
                     value: weather.conditionTitle,
-                    footer: weather.dayPeriodLabel
+                    detail: weather.dayPeriodLabel,
+                    symbol: "cloud.fill"
                 )
             }
         }
+    }
+
+    private var currentConditions: some View {
+        VStack(alignment: .leading, spacing: 20) {
+            HStack(alignment: .top, spacing: 12) {
+                VStack(alignment: .leading, spacing: 6) {
+                    Text(weather.conditionTitle)
+                        .font(.title2.weight(.bold))
+                        .foregroundColor(.primary)
+                    Text(weather.conditionDescription)
+                        .font(.subheadline)
+                        .foregroundColor(.secondary)
+                        .fixedSize(horizontal: false, vertical: true)
+                }
+
+                Spacer(minLength: 4)
+
+                Text(weather.conditionSymbol)
+                    .font(.system(size: 52))
+                    .accessibilityHidden(true)
+            }
+
+            HStack(alignment: .firstTextBaseline, spacing: 5) {
+                Text(weather.temperature)
+                    .font(.system(size: 76, weight: .semibold, design: .rounded))
+                    .tracking(-3)
+                    .foregroundColor(.primary)
+                    .lineLimit(1)
+                    .minimumScaleFactor(0.7)
+                Text(weather.temperatureUnit)
+                    .font(.title2.weight(.medium))
+                    .foregroundColor(.secondary)
+            }
+            .accessibilityElement(children: .combine)
+            .accessibilityLabel("Temperature \(weather.temperature) \(weather.temperatureUnit)")
+
+            ViewThatFits(in: .horizontal) {
+                HStack(spacing: 8) {
+                    WeatherStatusPill(text: weather.updateSummaryLabel, symbol: "clock")
+                    WeatherStatusPill(text: weather.sampleIntervalLabel, symbol: "timer")
+                }
+
+                VStack(alignment: .leading, spacing: 8) {
+                    WeatherStatusPill(text: weather.updateSummaryLabel, symbol: "clock")
+                    WeatherStatusPill(text: weather.sampleIntervalLabel, symbol: "timer")
+                }
+            }
+        }
+        .padding(22)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 26, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 26, style: .continuous)
+                .stroke(Color.primary.opacity(0.06), lineWidth: 1)
+        }
+        .shadow(color: .black.opacity(0.06), radius: 16, x: 0, y: 8)
     }
 }
 
@@ -144,42 +221,49 @@ private struct OfficialAlertCard: View {
     let weather: WeatherViewState
 
     private var severityColor: Color {
-        switch weather.officialAlertSeverity {
-        case "Warning":
-            return Color(red: 0.73, green: 0.11, blue: 0.11)
-        case "Alert":
-            return Color(red: 0.76, green: 0.26, blue: 0.05)
+        switch weather.officialAlertColorCode {
+        case 4:
+            return Color(red: 0.72, green: 0.12, blue: 0.16)
+        case 3:
+            return Color(red: 0.78, green: 0.30, blue: 0.08)
         default:
-            return Color(red: 0.71, green: 0.33, blue: 0.04)
-        }
-    }
-
-    private var surfaceColor: Color {
-        switch weather.officialAlertSeverity {
-        case "Warning":
-            return Color(red: 0.996, green: 0.886, blue: 0.886)
-        case "Alert":
-            return Color(red: 1.0, green: 0.929, blue: 0.835)
-        default:
-            return Color(red: 0.996, green: 0.953, blue: 0.78)
+            return Color(red: 0.68, green: 0.40, blue: 0.05)
         }
     }
 
     var body: some View {
-        VStack(alignment: .leading, spacing: 12) {
-            Text(weather.officialAlertSeverity ?? "Official warning")
-                .font(.caption)
-                .fontWeight(.bold)
+        VStack(alignment: .leading, spacing: 14) {
+            Label(weather.officialAlertSeverity ?? "Official warning", systemImage: "exclamationmark.triangle.fill")
+                .font(.subheadline.weight(.bold))
                 .foregroundColor(severityColor)
+
             Text(weather.officialAlertTitle ?? "Official weather warning")
-                .font(.title3)
-                .fontWeight(.bold)
-                .foregroundColor(Color(red: 0.09, green: 0.13, blue: 0.2))
+                .font(.title3.weight(.bold))
+                .foregroundColor(.primary)
+                .fixedSize(horizontal: false, vertical: true)
+
             if let summary = weather.officialAlertSummary {
                 Text(summary)
                     .font(.subheadline)
-                    .foregroundColor(Color(red: 0.31, green: 0.38, blue: 0.44))
+                    .foregroundColor(.secondary)
+                    .fixedSize(horizontal: false, vertical: true)
             }
+
+            if !weather.officialAlertDayLabels.isEmpty {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    HStack(spacing: 8) {
+                        ForEach(Array(weather.officialAlertDayLabels.enumerated()), id: \.offset) { item in
+                            Text(item.element)
+                                .font(.caption.weight(.semibold))
+                                .foregroundColor(severityColor)
+                                .padding(.horizontal, 11)
+                                .padding(.vertical, 8)
+                                .background(severityColor.opacity(0.10), in: Capsule())
+                        }
+                    }
+                }
+            }
+
             if let source = weather.officialAlertSourceLabel {
                 WeatherInfoRow(label: "Source", value: source)
             }
@@ -187,27 +271,74 @@ private struct OfficialAlertCard: View {
                 WeatherInfoRow(label: "Issued", value: issued)
             }
         }
-        .frame(maxWidth: .infinity, alignment: .leading)
         .padding(18)
-        .background(surfaceColor)
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .fill(Color(uiColor: .secondarySystemGroupedBackground))
+                .overlay {
+                    RoundedRectangle(cornerRadius: 22, style: .continuous)
+                        .fill(severityColor.opacity(0.08))
+                }
+        }
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(severityColor.opacity(0.24), lineWidth: 1)
+        }
+        .accessibilityElement(children: .combine)
     }
 }
 
-private struct WeatherPill: View {
-    let text: String
+private struct WeatherMetricCard: View {
+    let label: String
+    let value: String
+    let detail: String
+    let symbol: String
 
     var body: some View {
-        Text(text)
-            .font(.caption)
-            .fontWeight(.semibold)
-            .foregroundColor(Color(red: 0.14, green: 0.27, blue: 0.33))
-            .padding(.horizontal, 12)
-            .padding(.vertical, 8)
-            .background(Color(red: 0.94, green: 0.97, blue: 0.98))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        VStack(alignment: .leading, spacing: 12) {
+            Label(label, systemImage: symbol)
+                .font(.subheadline.weight(.medium))
+                .foregroundColor(.secondary)
+                .lineLimit(1)
+                .minimumScaleFactor(0.8)
+
+            Text(value)
+                .font(.title3.weight(.bold))
+                .foregroundColor(.primary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.75)
+                .frame(maxWidth: .infinity, minHeight: 28, alignment: .leading)
+
+            Text(detail)
+                .font(.caption)
+                .foregroundColor(.secondary)
+                .lineLimit(2)
+                .minimumScaleFactor(0.8)
+        }
+        .frame(maxWidth: .infinity, minHeight: 126, alignment: .leading)
+        .padding(16)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 22, style: .continuous))
+        .overlay {
+            RoundedRectangle(cornerRadius: 22, style: .continuous)
+                .stroke(Color.primary.opacity(0.05), lineWidth: 1)
+        }
+    }
+}
+
+private struct WeatherStatusPill: View {
+    let text: String
+    let symbol: String
+
+    var body: some View {
+        Label(text, systemImage: symbol)
+            .font(.caption.weight(.medium))
+            .foregroundColor(.secondary)
             .lineLimit(1)
-            .minimumScaleFactor(0.78)
+            .minimumScaleFactor(0.8)
+            .padding(.horizontal, 11)
+            .padding(.vertical, 8)
+            .background(Color.primary.opacity(0.05), in: Capsule())
     }
 }
 
@@ -216,75 +347,64 @@ private struct WeatherInfoRow: View {
     let value: String
 
     var body: some View {
-        HStack {
+        HStack(alignment: .firstTextBaseline, spacing: 12) {
             Text(label)
                 .font(.subheadline)
-                .foregroundColor(Color(red: 0.39, green: 0.45, blue: 0.55))
-            Spacer(minLength: 12)
+                .foregroundColor(.secondary)
+            Spacer(minLength: 8)
             Text(value)
-                .font(.subheadline)
-                .fontWeight(.semibold)
-                .foregroundColor(Color(red: 0.12, green: 0.16, blue: 0.22))
+                .font(.subheadline.weight(.semibold))
+                .foregroundColor(.primary)
                 .multilineTextAlignment(.trailing)
         }
     }
 }
 
-private struct MetricTile: View {
-    let label: String
-    let value: String
-    let footer: String
-
+private struct WeatherLoadingCard: View {
     var body: some View {
-        VStack(alignment: .leading, spacing: 8) {
-            Text(label)
-                .font(.caption)
-                .fontWeight(.semibold)
-                .foregroundColor(Color(red: 0.39, green: 0.45, blue: 0.55))
-            Text(value)
-                .font(.headline)
-                .fontWeight(.bold)
-                .foregroundColor(Color(red: 0.09, green: 0.13, blue: 0.2))
-                .lineLimit(2)
-                .minimumScaleFactor(0.78)
-            Text(footer)
-                .font(.caption)
-                .foregroundColor(Color(red: 0.31, green: 0.38, blue: 0.44))
-                .lineLimit(2)
-                .minimumScaleFactor(0.78)
-        }
-        .frame(maxWidth: .infinity, alignment: .leading)
-        .padding(16)
-        .background(.white.opacity(0.9))
-        .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
-    }
-}
-
-private struct LoadingCard: View {
-    var body: some View {
-        VStack(spacing: 14) {
+        VStack(spacing: 16) {
             ProgressView()
-                .tint(.white)
-            Text("Finding local weather")
-                .font(.headline)
-                .foregroundColor(.white)
+                .controlSize(.large)
+            VStack(spacing: 4) {
+                Text("Finding local weather")
+                    .font(.headline)
+                Text("Getting the latest conditions for your area")
+                    .font(.subheadline)
+                    .foregroundColor(.secondary)
+                    .multilineTextAlignment(.center)
+            }
         }
-        .frame(maxWidth: .infinity, minHeight: 220)
+        .frame(maxWidth: .infinity)
+        .padding(28)
+        .background(.regularMaterial, in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 
-private struct MessageCard: View {
+private struct WeatherMessageCard: View {
+    let title: String
     let message: String
+    let symbol: String
+    let action: () -> Void
 
     var body: some View {
-        Text(message)
-            .font(.body)
-            .fontWeight(.semibold)
-            .foregroundColor(Color(red: 0.6, green: 0.2, blue: 0.07))
-            .frame(maxWidth: .infinity, alignment: .leading)
-            .padding(20)
-            .background(.white.opacity(0.94))
-            .clipShape(RoundedRectangle(cornerRadius: 8, style: .continuous))
+        VStack(alignment: .leading, spacing: 14) {
+            Label(title, systemImage: symbol)
+                .font(.headline)
+                .foregroundColor(.primary)
+            Text(message)
+                .font(.subheadline)
+                .foregroundColor(.secondary)
+                .fixedSize(horizontal: false, vertical: true)
+            Button(action: action) {
+                Label("Try Again", systemImage: "arrow.clockwise")
+                    .frame(maxWidth: .infinity)
+            }
+            .buttonStyle(.borderedProminent)
+            .padding(.top, 2)
+        }
+        .padding(20)
+        .frame(maxWidth: .infinity, alignment: .leading)
+        .background(Color(uiColor: .secondarySystemGroupedBackground), in: RoundedRectangle(cornerRadius: 24, style: .continuous))
     }
 }
 
@@ -292,20 +412,16 @@ private struct WeatherBackground: View {
     let isDay: Bool
 
     var body: some View {
-        LinearGradient(
-            colors: isDay
-                ? [
-                    Color(red: 0.17, green: 0.55, blue: 0.62),
-                    Color(red: 0.95, green: 0.7, blue: 0.29),
-                    Color(red: 0.97, green: 0.96, blue: 0.91)
-                ]
-                : [
-                    Color(red: 0.12, green: 0.15, blue: 0.27),
-                    Color(red: 0.36, green: 0.24, blue: 0.45),
-                    Color(red: 0.06, green: 0.09, blue: 0.16)
-                ],
-            startPoint: .top,
-            endPoint: .bottom
-        )
+        ZStack(alignment: .top) {
+            Color(uiColor: .systemGroupedBackground)
+            LinearGradient(
+                colors: isDay
+                    ? [Color.cyan.opacity(0.18), Color.orange.opacity(0.07), .clear]
+                    : [Color.indigo.opacity(0.20), Color.purple.opacity(0.08), .clear],
+                startPoint: .topLeading,
+                endPoint: .bottomTrailing
+            )
+            .frame(height: 420)
+        }
     }
 }

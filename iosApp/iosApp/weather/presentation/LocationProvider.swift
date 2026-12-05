@@ -1,6 +1,7 @@
 import Combine
 import CoreLocation
 import Foundation
+import shared
 
 final class LocationProvider: NSObject, ObservableObject, CLLocationManagerDelegate {
     @Published var errorMessage: String?
